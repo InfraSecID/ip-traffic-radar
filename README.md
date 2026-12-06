@@ -1,338 +1,534 @@
 # IP Traffic Radar
 
-![Grafana](https://img.shields.io/badge/Grafana-10%2B-F46800?logo=grafana&logoColor=white)
-![Prometheus](https://img.shields.io/badge/Prometheus-Latest-E6522C?logo=prometheus&logoColor=white)
-![Node Exporter](https://img.shields.io/badge/Node_Exporter-Latest-blue)
-![Docker Compose](https://img.shields.io/badge/Docker_Compose-Ready-2496ED?logo=docker&logoColor=white)
-![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
+<p align="center">
+  <strong>Network traffic monitoring dashboard for Grafana, Prometheus, and Node Exporter</strong>
+</p>
 
-Dashboard monitoring trafik jaringan berbasis **Grafana + Prometheus + Node Exporter** untuk memantau inbound/outbound traffic, packet drop, error, dan top interface secara real-time.
+<p align="center">
+  <a href="#english"><img src="https://img.shields.io/badge/English-Documentation-blue" alt="English"></a>
+  <a href="#bahasa-indonesia"><img src="https://img.shields.io/badge/Bahasa-Indonesia-red" alt="Bahasa Indonesia"></a>
+</p>
 
----
-
-## Deskripsi Singkat
-
-**IP Traffic Radar** adalah paket monitoring ringan yang dapat dijalankan dengan Docker Compose. Proyek ini mengumpulkan metrik jaringan dari host melalui Node Exporter, menyimpannya di Prometheus, lalu memvisualisasikannya di Grafana melalui dashboard siap pakai.
-
-Proyek ini juga menyertakan script `test-vulnerability.sh` untuk melakukan pengecekan dasar konfigurasi keamanan Grafana (versi/health, anonymous access, dan eksposur public dashboard).
-
----
-
-## Fitur Utama
-
-- **Monitoring trafik real-time**: inbound & outbound dalam Mbps.
-- **Deteksi anomali dasar**: panel packet drop dan network error.
-- **Top interfaces**: tabel 5 interface dengan trafik masuk tertinggi.
-- **Dashboard siap impor**: file `grafana-dashboard.json` valid (Grafana 10+, schemaVersion 39).
-- **Provisioning otomatis**: datasource Prometheus dan dashboard diprovisioning saat container Grafana start.
-- **Security check script**: `test-vulnerability.sh` dengan output `[PASS]/[FAIL]/[WARN]`, retry, dan fallback tanpa `jq`.
-- **Mudah dijalankan**: cukup `docker compose up -d`.
+<p align="center">
+  <img src="https://img.shields.io/badge/Grafana-10%2B-F46800?logo=grafana&logoColor=white" alt="Grafana">
+  <img src="https://img.shields.io/badge/Prometheus-Latest-E6522C?logo=prometheus&logoColor=white" alt="Prometheus">
+  <img src="https://img.shields.io/badge/Node_Exporter-Latest-blue" alt="Node Exporter">
+  <img src="https://img.shields.io/badge/Docker_Compose-Ready-2496ED?logo=docker&logoColor=white" alt="Docker Compose">
+  <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License">
+</p>
 
 ---
 
-## Arsitektur
+# English
+
+## Overview
+
+**IP Traffic Radar** is a lightweight network monitoring stack for Docker environments. It collects host network metrics with Node Exporter, stores them in Prometheus, and visualizes inbound traffic, outbound traffic, packet drops, network errors, and interface usage in Grafana.
+
+The repository includes a ready-to-import Grafana dashboard and an automated provisioning configuration for Prometheus and Grafana.
+
+## Features
+
+- Real-time inbound and outbound network traffic monitoring
+- Packet drop and network error detection
+- Top-5 network interfaces by receive traffic
+- Grafana dashboard with dynamic instance and interface filters
+- Automatic Prometheus datasource provisioning
+- Automatic Grafana dashboard provisioning
+- Basic Grafana security checks through `test-vulnerability.sh`
+- Docker Compose setup for quick deployment
+
+## Architecture
 
 ```text
-+-------------------+       scrape (9100)       +-------------------+       query        +-------------------+
-|   Node Exporter   |  --------------------->   |    Prometheus     |  <-------------->  |      Grafana      |
-|  (host metrics)   |                           | (TSDB & scrape)   |                   |   (dashboard)     |
-+-------------------+                           +-------------------+                   +-------------------+
-         ^                                                ^                                      ^
-         |                                                |                                      |
-     Network NICs                                   prometheus.yml                          Browser User
-                                                  (scrape config)                     http://localhost:3000
++----------------+       scrape :9100       +-------------+       query        +---------+
+| Node Exporter  | ----------------------> | Prometheus | <----------------> | Grafana |
+| host metrics   |                          | time-series|                    | UI      |
++----------------+                          | database   |                    +---------+
+      ^                                     +-------------+                         ^
+      |                                           ^                                |
+ Network interfaces                              YAML config                    Browser
 ```
 
-Alur data:
-1. **Node Exporter** mengekspos metrik host (termasuk metrik jaringan) di port `9100`.
-2. **Prometheus** melakukan scrape metrik secara berkala (default 15 detik).
-3. **Grafana** membaca data dari Prometheus dan menampilkan dashboard **IP Traffic Radar**.
+1. Node Exporter exposes host and network metrics on port `9100`.
+2. Prometheus scrapes Node Exporter every 15 seconds by default.
+3. Grafana queries Prometheus and renders the IP Traffic Radar dashboard.
 
----
+## Repository Structure
 
-## Prasyarat
+```text
+.
+├── docker-compose.yml              Docker services and volumes
+├── prometheus.yml                  Prometheus scrape configuration
+├── grafana-dashboard.json          Grafana dashboard definition
+├── test-vulnerability.sh           Basic Grafana security test script
+├── .env                            Grafana credential variables
+└── provisioning/
+    ├── datasources/datasource.yml  Automatic Prometheus datasource
+    └── dashboards/dashboard.yml    Automatic dashboard provider
+```
 
-Pastikan perangkat lunak berikut terpasang:
+## Requirements
 
-- [Docker](https://docs.docker.com/get-docker/) (Engine 20+ direkomendasikan)
-- [Docker Compose](https://docs.docker.com/compose/) (plugin `docker compose` atau `docker-compose`)
-- `curl` (untuk health check & script uji)
-- `jq` (opsional, untuk parsing JSON yang lebih rapi di script uji)
-- `bash` (untuk menjalankan `test-vulnerability.sh`)
+- Docker Engine 20 or newer
+- Docker Compose v2 (`docker compose`) or Docker Compose v1 (`docker-compose`)
+- `curl`
+- `bash`
+- `jq` is optional for formatted JSON parsing in the security test script
 
-Cek cepat:
+Verify Docker:
 
 ```bash
 docker --version
-docker compose version   # atau: docker-compose --version
+docker compose version
 curl --version
-jq --version             # opsional
 ```
 
----
+## Quick Start
 
-## Cara Menjalankan
+```bash
+git clone https://github.com/InfraSecID/ip-traffic-radar.git
+cd ip-traffic-radar
+docker compose up -d
+```
 
-1. **Clone repositori dan masuk ke folder proyek**
-   ```bash
-   git clone <URL_REPOSITORI_ANDA> ip-traffic-radar
-   cd ip-traffic-radar
-   ```
-   *(Jika folder `ip-traffic-radar` sudah tersedia secara lokal, langsung jalankan `cd ip-traffic-radar`.)*
+If Compose v1 is installed:
 
-2. **Jalankan semua service**
-   ```bash
-   docker compose up -d
-   ```
-   > Jika mesin Anda masih menggunakan Compose v1, gunakan: `docker-compose up -d`
+```bash
+docker-compose up -d
+```
 
-3. **Tunggu ±30 detik** agar Prometheus dan Grafana siap serta scrape pertama selesai.
-   ```bash
-   sleep 30
-   ```
+Wait approximately 30 seconds for the services and the initial scrape to become ready.
 
-4. **Akses layanan**
-   - Grafana: http://localhost:3000
-   - Prometheus: http://localhost:9090
-   - Node Exporter metrics: http://localhost:9100/metrics
+Open:
 
-5. **Login Grafana (default)**
-   - Username: `admin`
-   - Password: `admin`
+- Grafana: http://localhost:3000
+- Prometheus: http://localhost:9090
+- Node Exporter metrics: http://localhost:9100/metrics
 
-   > ⚠️ **Peringatan Keamanan:** Kredensial default (`admin/admin`) hanya untuk penggunaan lokal/testing. **Segera ganti password** saat pertama login atau melalui environment variable sebelum deploy.
+Default Grafana credentials:
 
-6. **Hentikan layanan (opsional)**
-   ```bash
-   docker compose down
-   ```
-   Untuk menghapus data volume juga:
-   ```bash
-   docker compose down -v
-   ```
+- Username: `admin`
+- Password: `admin`
 
----
+> **Security warning:** Change the default password immediately. The default configuration is intended for local or laboratory use.
 
-## Cara Import Dashboard
+## Configuration
 
-Dashboard sudah diprovisioning otomatis, tetapi Anda juga bisa mengimpor manual.
+Grafana credentials can be configured with environment variables in `.env`:
 
-### Opsi A — Provisioning Otomatis (Default)
+```env
+GF_SECURITY_ADMIN_USER=admin
+GF_SECURITY_ADMIN_PASSWORD=change-this-password
+```
 
-Saat `docker compose up -d` dijalankan, Grafana akan otomatis:
-- Memuat datasource Prometheus dari `provisioning/datasources/datasource.yml`
-- Memuat provider dashboard dari `provisioning/dashboards/dashboard.yml`
-- Membaca dashboard dari `grafana-dashboard.json`
+Apply configuration changes:
 
-Buka Grafana → **Dashboards** → **IP Traffic Radar**.
+```bash
+docker compose up -d --force-recreate grafana
+```
 
-### Opsi B — Import Manual via UI
+## Dashboard Import
 
-1. Login ke Grafana di `http://localhost:3000`.
-2. Buka menu **Dashboards** → **New** → **Import**.
-3. Klik **Upload dashboard JSON file** dan pilih `grafana-dashboard.json`.
-4. Pada bagian datasource, pilih **Prometheus**.
-5. Klik **Import**.
+The dashboard is provisioned automatically. Grafana loads `grafana-dashboard.json` and the Prometheus datasource when the containers start.
 
-### Opsi C — Import Manual via API (curl)
+To import manually:
+
+1. Open `http://localhost:3000`.
+2. Select **Dashboards** → **New** → **Import**.
+3. Upload `grafana-dashboard.json`.
+4. Select the **Prometheus** datasource.
+5. Select **Import**.
+
+API import example:
 
 ```bash
 curl -u admin:admin -H "Content-Type: application/json" \
-  -d "{\"dashboard\": $(cat grafana-dashboard.json), \"overwrite\": true}" \
+  -d '{"dashboard": '"$(cat grafana-dashboard.json)"', "overwrite": true}' \
   http://localhost:3000/api/dashboards/db
 ```
 
-> Catatan: Jika password sudah diganti, sesuaikan kredensial `admin:admin`.
+If the password has changed, replace `admin:admin` with the updated credentials.
 
----
+## Metrics and PromQL
 
-## Penjelasan Query & Metrik
+| Panel | Metric | PromQL |
+|---|---|---|
+| Inbound Traffic | `node_network_receive_bytes_total` | `rate(...[5m]) * 8 / 1000000` |
+| Outbound Traffic | `node_network_transmit_bytes_total` | `rate(...[5m]) * 8 / 1000000` |
+| Packet Drops | `node_network_receive_drop_total` | `sum(rate(...[5m]))` |
+| Top Interfaces | `node_network_receive_bytes_total` | `topk(5, rate(...[5m]))` |
+| Network Errors | Receive and transmit error counters | `rate(receive_errors[5m]) + rate(transmit_errors[5m])` |
 
-| Panel | Metrik / Sumber | Fungsi | Query PromQL |
-|---|---|---|---|
-| Inbound Traffic (Mbps) | `node_network_receive_bytes_total` | Menghitung laju byte masuk per detik, dikonversi ke Mbps | `rate(node_network_receive_bytes_total{instance=~"$instance",device=~"$device"}[5m]) * 8 / 1000000` |
-| Outbound Traffic (Mbps) | `node_network_transmit_bytes_total` | Menghitung laju byte keluar per detik, dikonversi ke Mbps | `rate(node_network_transmit_bytes_total{instance=~"$instance",device=~"$device"}[5m]) * 8 / 1000000` |
-| Total Packet Drop (5m) | `node_network_receive_drop_total` | Menampilkan laju packet drop masuk (paket/detik) sebagai indikator masalah jaringan | `sum(rate(node_network_receive_drop_total{instance=~"$instance"}[5m]))` |
-| Top Interfaces by Traffic | `node_network_receive_bytes_total` | Menampilkan 5 interface dengan trafik masuk tertinggi | `topk(5, rate(node_network_receive_bytes_total{instance=~"$instance"}[5m]) * 8 / 1000000)` |
-| Network Errors | `node_network_receive_errs_total`, `node_network_transmit_errs_total` | Menggabungkan laju error receive & transmit untuk mendeteksi masalah interface | `rate(node_network_receive_errs_total{instance=~"$instance",device=~"$device"}[5m]) + rate(node_network_transmit_errs_total{instance=~"$instance",device=~"$device"}[5m])` |
+- `rate()` converts counter growth into events or bytes per second.
+- `* 8 / 1000000` converts bytes per second into Mbps.
+- Grafana variables `$instance` and `$device` provide dynamic filtering.
 
-### Catatan tentang Query
-- `rate(...[5m])` menghitung laju per detik berdasarkan window 5 menit (lebih halus & tahan spike sesaat).
-- Konversi bytes/s ke Mbps: `* 8 / 1000000`.
-- Variabel `$instance` dan `$device` memungkinkan filter dinamis dari UI Grafana.
-- Untuk packet drop, dashboard menggunakan `sum(...)` agar menampilkan total agregat (mudah dipantau sebagai health indicator).
+## Security Check
 
----
+Give the script execute permission:
 
-## Cara Menjalankan Uji Vulnerability
+```bash
+chmod +x test-vulnerability.sh
+```
 
-Script `test-vulnerability.sh` melakukan pengecekan dasar (bukan penetration test penuh):
+Run it against the local Grafana instance:
 
-1. **Beri izin eksekusi**
-   ```bash
-   chmod +x test-vulnerability.sh
-   ```
+```bash
+./test-vulnerability.sh http://localhost:3000
+```
 
-2. **Jalankan script**
-   ```bash
-   ./test-vulnerability.sh http://localhost:3000
-   ```
-   Jika argumen URL tidak diberikan, default target adalah `http://localhost:3000`.
+If no URL is supplied, the script uses `http://localhost:3000`.
 
-3. **Contoh saat Grafana belum siap**: script akan otomatis retry hingga 10 kali (delay 3 detik).
+The script checks:
 
----
+- Grafana health and version
+- Anonymous access
+- Public dashboard exposure
+- JSON parsing fallback when `jq` is unavailable
 
-## Interpretasi Output Uji
+Status meanings:
 
-Script mengeluarkan status berikut:
+- `[PASS]` — check met expectations
+- `[FAIL]` — risky condition found
+- `[WARN]` — inconclusive result requiring manual review
 
-- **`[PASS]`** — Pemeriksaan aman/sesuai harapan.
-- **`[FAIL]`** — Ditemukan kondisi berisiko yang perlu diperbaiki.
-- **`[WARN]`** — Hasil tidak konklusif / butuh verifikasi manual (bukan langsung dianggap gagal).
-
-### Arti tiap test
-
-| Test | PASS | FAIL | WARN | Tindakan |
-|---|---|---|---|---|
-| Test 1: Grafana Version / Health | Endpoint `/api/health` merespons dan versi terbaca | - (tidak FAIL, tapi script akan exit jika Grafana tidak reachable) | Versi tidak bisa diparse | Pastikan versi Grafana terbaru & bebas CVE |
-| Test 2: Anonymous Access | HTTP `401/403` (akses anonim ditolak) | HTTP `200` (akses anonim terbuka) | HTTP `404` atau status tak terduga | Set `GF_AUTH_ANONYMOUS_ENABLED=false`, restart container |
-| Test 3: Public Dashboard Exposure | HTTP `401/403` atau list kosong | HTTP `200` dan ada item public dashboard | HTTP `404` / struktur respons tidak dikenali | Tinjau pengaturan public dashboard di Grafana |
-
-### Exit Code
-- `0` = tidak ada `FAIL` (boleh ada `WARN`)
-- `1` = ada minimal satu `FAIL`, atau prasyarat gagal (mis. `curl` tidak ada / Grafana tidak reachable)
-
----
+Exit code `0` means no failures were found. Exit code `1` means at least one failure occurred or a prerequisite was unavailable.
 
 ## Troubleshooting
 
-### 1. Container tidak jalan / langsung exit
-**Gejala:** `docker compose ps` menunjukkan status `Exit` atau restart loop.  
-**Periksa:**
-```bash
-docker compose ps
-docker compose logs --tail=100 prometheus
-docker compose logs --tail=100 grafana
-docker compose logs --tail=100 node-exporter
-```
-**Solusi umum:** perbaiki error konfigurasi pada `prometheus.yml` atau pastikan file mount ada.
+### Dashboard has no data
 
-### 2. Port bentrok (3000/9090/9100 sudah dipakai)
-**Gejala:** error `bind: address already in use`.  
-**Solusi:** ubah mapping port di `docker-compose.yml`, contoh:
+1. Open `http://localhost:9090/targets` and verify that `node-exporter` is `UP`.
+2. In Grafana, open **Connections** → **Data sources** → **Prometheus** → **Save & test**.
+3. Wait at least 15–30 seconds for a new scrape.
+4. Confirm that the Grafana time range includes recent data.
+
+### Port conflict
+
+Change the host port in `docker-compose.yml`:
+
 ```yaml
 ports:
-  - "3001:3000"   # Grafana diakses lewat localhost:3001
+  - "3001:3000" # Access Grafana at localhost:3001
 ```
-Lalu jalankan ulang `docker compose up -d`.
 
-### 3. Dashboard kosong / "No data"
-**Gejala:** panel tampil tapi tidak ada grafik.  
-**Periksa:**
-- Prometheus target UP: buka `http://localhost:9090/targets`
-- Datasource Grafana terhubung: Grafana → Connections → Data sources → Prometheus → **Save & test**
-- Tunggu minimal 1-2 interval scrape (15-30 detik)
-- Pastikan range waktu dashboard mencakup data (default `Last 1 hour`)
+### Anonymous access is enabled
 
-**Penyebab umum:** Node Exporter tidak berjalan, atau nama target Prometheus salah.
+Set:
 
-### 4. `jq` tidak ditemukan saat menjalankan script
-**Gejala:** muncul `[WARN] 'jq' not found...`  
-**Dampak:** script tetap berjalan dengan fallback parsing berbasis `grep/sed`.  
-**Solusi (opsional):**
+```yaml
+GF_AUTH_ANONYMOUS_ENABLED=false
+```
+
+Then recreate Grafana:
+
 ```bash
-# Debian/Ubuntu
-sudo apt-get install -y jq
-# macOS (Homebrew)
-brew install jq
+docker compose up -d --force-recreate grafana
 ```
 
-### 5. Anonymous access tidak sengaja aktif
-**Gejala:** Test 2 menghasilkan `[FAIL]` (HTTP 200).  
-**Solusi:**
-- Pastikan env di `docker-compose.yml`:
-  ```yaml
-  - GF_AUTH_ANONYMOUS_ENABLED=false
-  ```
-- Terapkan ulang:
-  ```bash
-  docker compose up -d --force-recreate grafana
-  ```
-- Verifikasi ulang dengan `./test-vulnerability.sh`.
+### Prometheus cannot scrape Node Exporter
 
-### 6. Prometheus tidak bisa scrape Node Exporter
-**Gejala:** target `node-exporter` DOWN di Prometheus.  
-**Periksa:** semua service berada di network Compose yang sama (`radar-net`) dan nama host target adalah `node-exporter:9100` (bukan `localhost`).
+Verify that all services use the `radar-net` network and that the target is:
 
-### 7. `permission denied` pada `/var/run/docker.sock`
-**Gejala:** menjalankan `docker compose up -d` gagal dengan pesan `permission denied while trying to connect to the docker API at unix:///var/run/docker.sock`.  
-**Solusi:** tambahkan user ke grup `docker` (lalu login ulang) atau jalankan dengan `sudo`:
+```text
+node-exporter:9100
+```
+
+### Docker permission denied
+
+Add the current user to the Docker group:
+
 ```bash
 sudo usermod -aG docker "$USER"
 newgrp docker
 ```
 
+## Stop the Stack
+
+```bash
+docker compose down
+```
+
+Remove containers and stored volumes:
+
+```bash
+docker compose down -v
+```
+
+## Security Notes
+
+- Change the default Grafana password.
+- Keep ports `3000`, `9090`, and `9100` behind a firewall unless public access is intentional.
+- Do not commit production credentials.
+- Use HTTPS and an authentication proxy for Internet-facing deployments.
+- Update container images regularly:
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+The included script is a basic security check, not a substitute for a complete security audit.
+
 ---
+
+# Bahasa Indonesia
+
+## Gambaran Umum
+
+**IP Traffic Radar** adalah paket monitoring jaringan ringan untuk lingkungan Docker. Aplikasi ini mengumpulkan metrik jaringan host melalui Node Exporter, menyimpannya di Prometheus, lalu menampilkannya di Grafana sebagai traffic masuk, traffic keluar, packet drop, network error, dan penggunaan interface.
+
+Repositori ini sudah menyediakan dashboard Grafana yang siap diimpor serta konfigurasi provisioning otomatis untuk Prometheus dan Grafana.
+
+## Fitur Utama
+
+- Monitoring trafik jaringan masuk dan keluar secara real-time
+- Deteksi packet drop dan network error
+- Lima interface teratas berdasarkan trafik masuk
+- Dashboard Grafana dengan filter instance dan interface dinamis
+- Provisioning datasource Prometheus otomatis
+- Provisioning dashboard Grafana otomatis
+- Pemeriksaan keamanan dasar Grafana melalui `test-vulnerability.sh`
+- Penyebaran cepat menggunakan Docker Compose
+
+## Arsitektur
+
+```text
++----------------+       scrape :9100       +-------------+       query        +---------+
+| Node Exporter  | ----------------------> | Prometheus | <----------------> | Grafana |
+| metrik host    |                          | database    |                    | UI      |
++----------------+                          | time-series |                    +---------+
+      ^                                     +-------------+                         ^
+      |                                           ^                                |
+ interface jaringan                        konfigurasi YAML                    Browser
+```
+
+1. Node Exporter mengekspos metrik host dan jaringan pada port `9100`.
+2. Prometheus melakukan scrape Node Exporter setiap 15 detik secara default.
+3. Grafana mengambil data dari Prometheus dan menampilkan dashboard IP Traffic Radar.
+
+## Struktur Repositori
+
+```text
+.
+├── docker-compose.yml              Konfigurasi service dan volume Docker
+├── prometheus.yml                  Konfigurasi scrape Prometheus
+├── grafana-dashboard.json          Definisi dashboard Grafana
+├── test-vulnerability.sh           Skrip uji keamanan dasar Grafana
+├── .env                            Variabel kredensial Grafana
+└── provisioning/
+    ├── datasources/datasource.yml  Datasource Prometheus otomatis
+    └── dashboards/dashboard.yml    Penyedia dashboard otomatis
+```
+
+## Prasyarat
+
+- Docker Engine versi 20 atau lebih baru
+- Docker Compose v2 (`docker compose`) atau Docker Compose v1 (`docker-compose`)
+- `curl`
+- `bash`
+- `jq` bersifat opsional untuk parsing JSON yang lebih rapi pada skrip uji keamanan
+
+Periksa instalasi Docker:
+
+```bash
+docker --version
+docker compose version
+curl --version
+```
+
+## Cara Menjalankan Cepat
+
+```bash
+git clone https://github.com/InfraSecID/ip-traffic-radar.git
+cd ip-traffic-radar
+docker compose up -d
+```
+
+Jika masih menggunakan Compose v1:
+
+```bash
+docker-compose up -d
+```
+
+Tunggu sekitar 30 detik agar service dan scrape pertama siap.
+
+Buka:
+
+- Grafana: http://localhost:3000
+- Prometheus: http://localhost:9090
+- Metrik Node Exporter: http://localhost:9100/metrics
+
+Kredensial default Grafana:
+
+- Username: `admin`
+- Password: `admin`
+
+> **Peringatan keamanan:** Segera ganti password default. Konfigurasi bawaan ditujukan untuk penggunaan lokal atau lab.
+
+## Konfigurasi
+
+Kredensial Grafana dapat diatur melalui variabel environment pada `.env`:
+
+```env
+GF_SECURITY_ADMIN_USER=admin
+GF_SECURITY_ADMIN_PASSWORD=ubah-password-anda
+```
+
+Terapkan perubahan konfigurasi:
+
+```bash
+docker compose up -d --force-recreate grafana
+```
+
+Jangan commit kredensial produksi ke repositori Git.
+
+## Import Dashboard
+
+Dashboard diprovisioning secara otomatis. Grafana memuat `grafana-dashboard.json` dan datasource Prometheus saat container dimulai.
+
+Untuk import manual:
+
+1. Buka `http://localhost:3000`.
+2. Pilih **Dashboards** → **New** → **Import**.
+3. Upload `grafana-dashboard.json`.
+4. Pilih datasource **Prometheus**.
+5. Pilih **Import**.
+
+Contoh import melalui API:
+
+```bash
+curl -u admin:admin -H "Content-Type: application/json" \
+  -d '{"dashboard": '"$(cat grafana-dashboard.json)"', "overwrite": true}' \
+  http://localhost:3000/api/dashboards/db
+```
+
+Jika password sudah diganti, ubah `admin:admin` dengan kredensial yang baru.
+
+## Metrik dan PromQL
+
+| Panel | Metrik | PromQL |
+|---|---|---|
+| Trafik Masuk | `node_network_receive_bytes_total` | `rate(...[5m]) * 8 / 1000000` |
+| Trafik Keluar | `node_network_transmit_bytes_total` | `rate(...[5m]) * 8 / 1000000` |
+| Packet Drop | `node_network_receive_drop_total` | `sum(rate(...[5m]))` |
+| Interface Teratas | `node_network_receive_bytes_total` | `topk(5, rate(...[5m]))` |
+| Network Error | Counter error receive dan transmit | `rate(receive_errors[5m]) + rate(transmit_errors[5m])` |
+
+- `rate()` mengubah pertumbuhan counter menjadi byte atau event per detik.
+- `* 8 / 1000000` mengubah byte per detik menjadi Mbps.
+- Variabel Grafana `$instance` dan `$device` digunakan untuk filter dinamis.
+
+## Uji Keamanan
+
+Berikan izin eksekusi pada skrip:
+
+```bash
+chmod +x test-vulnerability.sh
+```
+
+Jalankan terhadap instance Grafana lokal:
+
+```bash
+./test-vulnerability.sh http://localhost:3000
+```
+
+Jika URL tidak diberikan, skrip menggunakan `http://localhost:3000`.
+
+Skrip memeriksa:
+
+- Kesehatan dan versi Grafana
+- Anonymous access
+- Eksposur public dashboard
+- Fallback parsing JSON jika `jq` tidak tersedia
+
+Arti status:
+
+- `[PASS]` — pemeriksaan sesuai harapan
+- `[FAIL]` — ditemukan kondisi berisiko
+- `[WARN]` — hasil tidak konklusif dan perlu verifikasi manual
+
+Exit code `0` berarti tidak ada kegagalan. Exit code `1` berarti ada kegagalan atau prasyarat tidak tersedia.
+
+## Pemecahan Masalah
+
+### Dashboard tidak menampilkan data
+
+1. Buka `http://localhost:9090/targets` dan pastikan target `node-exporter` berstatus `UP`.
+2. Di Grafana, buka **Connections** → **Data sources** → **Prometheus** → **Save & test**.
+3. Tunggu minimal 15–30 detik untuk proses scrape berikutnya.
+4. Pastikan rentang waktu Grafana mencakup data terbaru.
+
+### Port sudah digunakan
+
+Ubah port host pada `docker-compose.yml`:
+
+```yaml
+ports:
+  - "3001:3000" # Grafana dapat diakses melalui localhost:3001
+```
+
+### Anonymous access aktif
+
+Atur:
+
+```yaml
+GF_AUTH_ANONYMOUS_ENABLED=false
+```
+
+Kemudian buat ulang container Grafana:
+
+```bash
+docker compose up -d --force-recreate grafana
+```
+
+### Prometheus tidak dapat melakukan scrape Node Exporter
+
+Pastikan seluruh service menggunakan network `radar-net` dan target-nya:
+
+```text
+node-exporter:9100
+```
+
+### Docker permission denied
+
+Tambahkan user saat ini ke grup Docker:
+
+```bash
+sudo usermod -aG docker "$USER"
+newgrp docker
+```
+
+## Menghentikan Stack
+
+```bash
+docker compose down
+```
+
+Untuk menghapus container dan volume penyimpanan:
+
+```bash
+docker compose down -v
+```
 
 ## Catatan Keamanan
 
-> ⚠️ **PENTING** — Konfigurasi default proyek ini ditujukan untuk lingkungan lokal/lab.
+- Segera ganti password default Grafana.
+- Batasi port `3000`, `9090`, dan `9100` dengan firewall jika tidak diperlukan dari luar.
+- Jangan commit kredensial produksi ke repositori.
+- Gunakan HTTPS dan authentication proxy untuk deployment yang dapat diakses melalui Internet.
+- Perbarui image container secara berkala:
 
-- **Ganti password default Grafana** (`admin/admin`) segera setelah pertama login.
-- **Jangan aktifkan anonymous access** (`GF_AUTH_ANONYMOUS_ENABLED=false`) kecuali Anda benar-benar paham risikonya.
-- **Batasi akses port** 3000/9090/9100 dengan firewall/security group (jangan buka ke publik tanpa kontrol).
-- **Gunakan reverse proxy** (Nginx/Traefik/Caddy) jika perlu akses dari jaringan luar.
-- **Aktifkan HTTPS/TLS** di reverse proxy atau langsung di Grafana untuk produksi.
-- **Pertimbangkan autentikasi tambahan** (SSO/OAuth/LDAP) untuk lingkungan multi-user.
-- **Update image secara berkala** untuk mendapatkan patch keamanan:
-  ```bash
-  docker compose pull
-  docker compose up -d
-  ```
-- **Simpan secret di luar file yang di-commit**. Gunakan `.env` (jangan commit) atau secret manager untuk produksi.
-- Script `test-vulnerability.sh` adalah **cek dasar**, bukan pengganti audit keamanan menyeluruh.
+```bash
+docker compose pull
+docker compose up -d
+```
 
-### Menggunakan `.env` untuk kredensial
-
-Proyek ini menyertakan file `.env` untuk mengatur kredensial default Grafana (`GF_SECURITY_ADMIN_USER` dan `GF_SECURITY_ADMIN_PASSWORD`). Untuk lingkungan non-lokal:
-
-1. Ubah nilai pada `.env` (jangan commit kredensial produksi ke git):
-   ```env
-   GF_SECURITY_ADMIN_USER=admin
-   GF_SECURITY_ADMIN_PASSWORD=ubah_password_kuat_ini
-   ```
-2. Terapkan ulang container Grafana:
-   ```bash
-   docker compose up -d --force-recreate grafana
-   ```
+Skrip yang disertakan merupakan pemeriksaan keamanan dasar, bukan pengganti audit keamanan menyeluruh.
 
 ---
 
-## Lisensi
+## License / Lisensi
 
-Proyek ini dilisensikan di bawah **MIT License**.
-
-```text
-MIT License
-
-Copyright (c) 2026
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
+This project is licensed under the MIT License. / Proyek ini dilisensikan di bawah Lisensi MIT.
